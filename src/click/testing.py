@@ -97,8 +97,10 @@ def _pause_echo(stream: EchoingStdin | None) -> cabc.Generator[None]:
         yield
     else:
         stream._paused = True
-        yield
-        stream._paused = False
+        try:
+            yield
+        finally:
+            stream._paused = False
 
 
 class _FDCapture:

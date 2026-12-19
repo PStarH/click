@@ -49,6 +49,45 @@ def test_echo_stdin_stream():
     assert result.output == "Hello World!\nHello World!\n"
 
 
+class _FailsOnce(BytesIO):
+    """Input stream that raises once before yielding its data."""
+
+    def __init__(self, data: bytes) -> None:
+        super().__init__(data)
+        self.fail_next = True
+
+    def _fail_once(self, n: int) -> None:
+        if self.fail_next and n != 0:
+            self.fail_next = False
+            raise RuntimeError("transient input failure")
+
+    def read(self, n: int = -1) -> bytes:
+        self._fail_once(n)
+        return super().read(n)
+
+    def read1(self, n: int = -1) -> bytes:
+        self._fail_once(n)
+        return super().read1(n)
+
+    def readline(self, n: int = -1) -> bytes:
+        self._fail_once(n)
+        return super().readline(n)
+
+
+def test_echo_stdin_resumes_after_prompt_error():
+    @click.command()
+    def cli():
+        try:
+            click.prompt("First")
+        except RuntimeError:
+            click.echo("caught", nl=False)
+        click.echo("second=" + input("Second: "))
+
+    result = CliRunner(echo_stdin=True).invoke(cli, input=_FailsOnce(b"hello\n"))
+    assert result.exit_code == 0
+    assert result.output == "First: caughtSecond: hello\nsecond=hello\n"
+
+
 def test_echo_stdin_prompts():
     @click.command()
     def test_python_input():
